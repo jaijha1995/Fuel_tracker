@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FuelRoute AI - US Commercial Fuel Stop & Route Optimizer</title>
+    <meta name="description" content="Calculate optimal driving routes and minimum-cost fuel stops across the USA with 500-mile vehicle range and 10 MPG fuel economy.">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-card: rgba(17, 24, 39, 0.85);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(59, 130, 246, 0.4);
+            --primary: #3b82f6;
+            --primary-gradient: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            --accent: #10b981;
+            --accent-amber: #f59e0b;
+            --accent-red: #ef4444;
+            --text-primary: #f9fafb;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        header {
+            background: rgba(17, 24, 39, 0.95);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-icon {
+            width: 38px;
+            height: 38px;
+            background: var(--primary-gradient);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.2rem;
+            color: #fff;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
+
+        .logo-text h1 {
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, #fff 40%, #93c5fd);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .logo-text p {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .header-badges {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+        }
+
+        .spec-badge {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            padding: 0.35rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #93c5fd;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .spec-badge span.dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent);
+            border-radius: 50%;
+        }
+
+        .app-container {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            flex: 1;
+            height: calc(100vh - 71px);
+            overflow: hidden;
+        }
+
+        @media (max-width: 1024px) {
+            .app-container {
+                grid-template-columns: 1fr;
+                height: auto;
+                overflow: visible;
+            }
+        }
+
+        .sidebar {
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 1.25rem;
+            box-shadow: var(--glass-shadow);
+        }
+
+        .card-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            margin-bottom: 0.85rem;
+        }
+
+        .input-group label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-wrapper input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.65rem 0.85rem;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            transition: all 0.2s ease;
+        }
+
+        .input-wrapper input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .state-dropdown {
+            background: rgba(17, 24, 39, 0.95);
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            border-radius: 6px;
+            color: #93c5fd;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.2rem 0.4rem;
+            cursor: pointer;
+            outline: none;
+            max-width: 210px;
+            transition: all 0.2s ease;
+        }
+
+        .state-dropdown:hover, .state-dropdown:focus {
+            border-color: var(--primary);
+            background: #1e293b;
+            color: #fff;
+        }
+
+        .state-dropdown option {
+            background: #0f172a;
+            color: #f8fafc;
+        }
+
+        .preset-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 0.5rem;
+        }
+
+        .preset-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 1rem;
+        }
+
+        .preset-chip {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.3rem 0.6rem;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .preset-chip:hover {
+            background: rgba(59, 130, 246, 0.15);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        .btn-submit {
+            width: 100%;
+            background: var(--primary-gradient);
+            border: none;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            color: #fff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn-submit:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.6);
+        }
+
+        .btn-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+        }
+
+        .metric-box {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .metric-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .metric-value {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .metric-value.highlight {
+            color: #34d399;
+        }
+
+        .metric-value.amber {
+            color: #fbbf24;
+        }
+
+        .stops-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            max-height: 280px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+
+        .stop-item {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.65rem 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .stop-item:hover {
+            border-color: var(--primary);
+            background: rgba(59, 130, 246, 0.08);
+        }
+
+        .recent-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-height: 220px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+
+        .recent-item {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.55rem 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .recent-item:hover {
+            border-color: var(--primary);
+            background: rgba(59, 130, 246, 0.12);
+            transform: translateX(2px);
+        }
+
+        .recent-route-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #f9fafb;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .recent-meta {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .recent-cost {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #34d399;
+            font-family: 'JetBrains Mono', monospace;
+            text-align: right;
+        }
+
+        .recent-time {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            text-align: right;
+        }
+
+        .btn-clear {
+            background: transparent;
+            border: none;
+            color: #93c5fd;
+            font-size: 0.72rem;
+            cursor: pointer;
+            text-decoration: underline;
+        }
+        .btn-clear:hover {
+            color: #ef4444;
+        }
+
+        .stop-left {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+        }
+
+        .stop-num {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #f59e0b;
+            color: #000;
+            font-size: 0.75rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stop-name {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .stop-sub {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .stop-right {
+            text-align: right;
+        }
+
+        .stop-price {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #34d399;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .stop-cost {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+        }
+
+        .map-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            background: #0f172a;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(10, 14, 23, 0.75);
+            backdrop-filter: blur(6px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+            z-index: 2000;
+        }
+
+        .spinner {
+            width: 44px;
+            height: 44px;
+            border: 4px solid rgba(59, 130, 246, 0.2);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .api-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 0.75rem;
+        }
+
+        .api-method-badge {
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.4);
+            color: #34d399;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .api-actions {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .api-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            color: #93c5fd;
+            font-size: 0.7rem;
+            padding: 0.2rem 0.5rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            text-decoration: none;
+            transition: all 0.15s ease;
+        }
+
+        .api-btn:hover {
+            background: rgba(59, 130, 246, 0.2);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        .api-url-box {
+            background: #06090e;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: #a7f3d0;
+            word-break: break-all;
+            line-height: 1.4;
+            user-select: all;
+        }
+
+        .copy-toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #10b981;
+            color: #fff;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 9999;
+            animation: fadeInOut 2s ease forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-area">
+            <div class="logo-icon">⛽</div>
+            <div class="logo-text">
+                <h1>FuelRoute AI</h1>
+                <p>US Interstate Fuel & Routing Optimization Engine</p>
+            </div>
+        </div>
+        <div class="header-badges">
+            <div class="spec-badge"><span class="dot"></span> Max Range: 500 mi</div>
+            <div class="spec-badge"><span class="dot"></span> Fuel Economy: 10 MPG</div>
+            <div class="spec-badge"><span class="dot"></span> Live Route Engine</div>
+        </div>
+    </header>
+
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="card">
+                <div class="card-title">
+                    <span>Route Parameters</span>
+                </div>
+
+                <div class="preset-title">Quick Presets:</div>
+                <div class="preset-chips">
+                    <button class="preset-chip" onclick="applyPreset('New York, NY', 'Los Angeles, CA')">NYC → LA</button>
+                    <button class="preset-chip" onclick="applyPreset('Chicago, IL', 'Dallas, TX')">Chicago → Dallas</button>
+                    <button class="preset-chip" onclick="applyPreset('Seattle, WA', 'Miami, FL')">Seattle → Miami</button>
+                    <button class="preset-chip" onclick="applyPreset('San Francisco, CA', 'Boston, MA')">SF → Boston</button>
+                    <button class="preset-chip" onclick="applyPreset('Philadelphia, PA', 'New York, NY')">Philly → NYC (&lt;500mi)</button>
+                </div>
+
+                <form id="routeForm" onsubmit="calculateRoute(event)">
+                    <div class="input-group">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                            <label for="startInput">🟢 Start Location</label>
+                            <select id="startStateSelect" class="state-dropdown" onchange="onStateSelect('start', this.value)">
+                                <option value="">📍 Choose US State / City...</option>
+                                <option value="Birmingham, AL">Alabama (AL) - Birmingham</option>
+                                <option value="Anchorage, AK">Alaska (AK) - Anchorage</option>
+                                <option value="Phoenix, AZ">Arizona (AZ) - Phoenix</option>
+                                <option value="Little Rock, AR">Arkansas (AR) - Little Rock</option>
+                                <option value="Los Angeles, CA">California (CA) - Los Angeles</option>
+                                <option value="San Francisco, CA">California (CA) - San Francisco</option>
+                                <option value="Denver, CO">Colorado (CO) - Denver</option>
+                                <option value="Hartford, CT">Connecticut (CT) - Hartford</option>
+                                <option value="Wilmington, DE">Delaware (DE) - Wilmington</option>
+                                <option value="Miami, FL">Florida (FL) - Miami</option>
+                                <option value="Jacksonville, FL">Florida (FL) - Jacksonville</option>
+                                <option value="Atlanta, GA">Georgia (GA) - Atlanta</option>
+                                <option value="Boise, ID">Idaho (ID) - Boise</option>
+                                <option value="Chicago, IL">Illinois (IL) - Chicago</option>
+                                <option value="Indianapolis, IN">Indiana (IN) - Indianapolis</option>
+                                <option value="Des Moines, IA">Iowa (IA) - Des Moines</option>
+                                <option value="Wichita, KS">Kansas (KS) - Wichita</option>
+                                <option value="Louisville, KY">Kentucky (KY) - Louisville</option>
+                                <option value="New Orleans, LA">Louisiana (LA) - New Orleans</option>
+                                <option value="Portland, ME">Maine (ME) - Portland</option>
+                                <option value="Baltimore, MD">Maryland (MD) - Baltimore</option>
+                                <option value="Boston, MA">Massachusetts (MA) - Boston</option>
+                                <option value="Detroit, MI">Michigan (MI) - Detroit</option>
+                                <option value="Minneapolis, MN">Minnesota (MN) - Minneapolis</option>
+                                <option value="Jackson, MS">Mississippi (MS) - Jackson</option>
+                                <option value="Kansas City, MO">Missouri (MO) - Kansas City</option>
+                                <option value="St. Louis, MO">Missouri (MO) - St. Louis</option>
+                                <option value="Billings, MT">Montana (MT) - Billings</option>
+                                <option value="Omaha, NE">Nebraska (NE) - Omaha</option>
+                                <option value="Las Vegas, NV">Nevada (NV) - Las Vegas</option>
+                                <option value="Manchester, NH">New Hampshire (NH) - Manchester</option>
+                                <option value="Newark, NJ">New Jersey (NJ) - Newark</option>
+                                <option value="Albuquerque, NM">New Mexico (NM) - Albuquerque</option>
+                                <option value="New York, NY" selected>New York (NY) - New York</option>
+                                <option value="Buffalo, NY">New York (NY) - Buffalo</option>
+                                <option value="Charlotte, NC">North Carolina (NC) - Charlotte</option>
+                                <option value="Fargo, ND">North Dakota (ND) - Fargo</option>
+                                <option value="Columbus, OH">Ohio (OH) - Columbus</option>
+                                <option value="Cleveland, OH">Ohio (OH) - Cleveland</option>
+                                <option value="Oklahoma City, OK">Oklahoma (OK) - Oklahoma City</option>
+                                <option value="Portland, OR">Oregon (OR) - Portland</option>
+                                <option value="Philadelphia, PA">Pennsylvania (PA) - Philadelphia</option>
+                                <option value="Pittsburgh, PA">Pennsylvania (PA) - Pittsburgh</option>
+                                <option value="Providence, RI">Rhode Island (RI) - Providence</option>
+                                <option value="Charleston, SC">South Carolina (SC) - Charleston</option>
+                                <option value="Sioux Falls, SD">South Dakota (SD) - Sioux Falls</option>
+                                <option value="Nashville, TN">Tennessee (TN) - Nashville</option>
+                                <option value="Memphis, TN">Tennessee (TN) - Memphis</option>
+                                <option value="Dallas, TX">Texas (TX) - Dallas</option>
+                                <option value="Houston, TX">Texas (TX) - Houston</option>
+                                <option value="San Antonio, TX">Texas (TX) - San Antonio</option>
+                                <option value="Salt Lake City, UT">Utah (UT) - Salt Lake City</option>
+                                <option value="Burlington, VT">Vermont (VT) - Burlington</option>
+                                <option value="Richmond, VA">Virginia (VA) - Richmond</option>
+                                <option value="Seattle, WA">Washington (WA) - Seattle</option>
+                                <option value="Washington, DC">Washington D.C. - Washington</option>
+                                <option value="Charleston, WV">West Virginia (WV) - Charleston</option>
+                                <option value="Milwaukee, WI">Wisconsin (WI) - Milwaukee</option>
+                                <option value="Cheyenne, WY">Wyoming (WY) - Cheyenne</option>
+                            </select>
+                        </div>
+                        <div class="input-wrapper">
+                            <input type="text" id="startInput" list="usLocationsList" placeholder="e.g. New York, NY or 40.7128,-74.0060" value="New York, NY" required />
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                            <label for="finishInput">🔴 Destination</label>
+                            <select id="finishStateSelect" class="state-dropdown" onchange="onStateSelect('finish', this.value)">
+                                <option value="">📍 Choose US State / City...</option>
+                                <option value="Birmingham, AL">Alabama (AL) - Birmingham</option>
+                                <option value="Anchorage, AK">Alaska (AK) - Anchorage</option>
+                                <option value="Phoenix, AZ">Arizona (AZ) - Phoenix</option>
+                                <option value="Little Rock, AR">Arkansas (AR) - Little Rock</option>
+                                <option value="Los Angeles, CA" selected>California (CA) - Los Angeles</option>
+                                <option value="San Francisco, CA">California (CA) - San Francisco</option>
+                                <option value="Denver, CO">Colorado (CO) - Denver</option>
+                                <option value="Hartford, CT">Connecticut (CT) - Hartford</option>
+                                <option value="Wilmington, DE">Delaware (DE) - Wilmington</option>
+                                <option value="Miami, FL">Florida (FL) - Miami</option>
+                                <option value="Jacksonville, FL">Florida (FL) - Jacksonville</option>
+                                <option value="Atlanta, GA">Georgia (GA) - Atlanta</option>
+                                <option value="Boise, ID">Idaho (ID) - Boise</option>
+                                <option value="Chicago, IL">Illinois (IL) - Chicago</option>
+                                <option value="Indianapolis, IN">Indiana (IN) - Indianapolis</option>
+                                <option value="Des Moines, IA">Iowa (IA) - Des Moines</option>
+                                <option value="Wichita, KS">Kansas (KS) - Wichita</option>
+                                <option value="Louisville, KY">Kentucky (KY) - Louisville</option>
+                                <option value="New Orleans, LA">Louisiana (LA) - New Orleans</option>
+                                <option value="Portland, ME">Maine (ME) - Portland</option>
+                                <option value="Baltimore, MD">Maryland (MD) - Baltimore</option>
+                                <option value="Boston, MA">Massachusetts (MA) - Boston</option>
+                                <option value="Detroit, MI">Michigan (MI) - Detroit</option>
+                                <option value="Minneapolis, MN">Minnesota (MN) - Minneapolis</option>
+                                <option value="Jackson, MS">Mississippi (MS) - Jackson</option>
+                                <option value="Kansas City, MO">Missouri (MO) - Kansas City</option>
+                                <option value="St. Louis, MO">Missouri (MO) - St. Louis</option>
+                                <option value="Billings, MT">Montana (MT) - Billings</option>
+                                <option value="Omaha, NE">Nebraska (NE) - Omaha</option>
+                                <option value="Las Vegas, NV">Nevada (NV) - Las Vegas</option>
+                                <option value="Manchester, NH">New Hampshire (NH) - Manchester</option>
+                                <option value="Newark, NJ">New Jersey (NJ) - Newark</option>
+                                <option value="Albuquerque, NM">New Mexico (NM) - Albuquerque</option>
+                                <option value="New York, NY">New York (NY) - New York</option>
+                                <option value="Buffalo, NY">New York (NY) - Buffalo</option>
+                                <option value="Charlotte, NC">North Carolina (NC) - Charlotte</option>
+                                <option value="Fargo, ND">North Dakota (ND) - Fargo</option>
+                                <option value="Columbus, OH">Ohio (OH) - Columbus</option>
+                                <option value="Cleveland, OH">Ohio (OH) - Cleveland</option>
+                                <option value="Oklahoma City, OK">Oklahoma (OK) - Oklahoma City</option>
+                                <option value="Portland, OR">Oregon (OR) - Portland</option>
+                                <option value="Philadelphia, PA">Pennsylvania (PA) - Philadelphia</option>
+                                <option value="Pittsburgh, PA">Pennsylvania (PA) - Pittsburgh</option>
+                                <option value="Providence, RI">Rhode Island (RI) - Providence</option>
+                                <option value="Charleston, SC">South Carolina (SC) - Charleston</option>
+                                <option value="Sioux Falls, SD">South Dakota (SD) - Sioux Falls</option>
+                                <option value="Nashville, TN">Tennessee (TN) - Nashville</option>
+                                <option value="Memphis, TN">Tennessee (TN) - Memphis</option>
+                                <option value="Dallas, TX">Texas (TX) - Dallas</option>
+                                <option value="Houston, TX">Texas (TX) - Houston</option>
+                                <option value="San Antonio, TX">Texas (TX) - San Antonio</option>
+                                <option value="Salt Lake City, UT">Utah (UT) - Salt Lake City</option>
+                                <option value="Burlington, VT">Vermont (VT) - Burlington</option>
+                                <option value="Richmond, VA">Virginia (VA) - Richmond</option>
+                                <option value="Seattle, WA">Washington (WA) - Seattle</option>
+                                <option value="Washington, DC">Washington D.C. - Washington</option>
+                                <option value="Charleston, WV">West Virginia (WV) - Charleston</option>
+                                <option value="Milwaukee, WI">Wisconsin (WI) - Milwaukee</option>
+                                <option value="Cheyenne, WY">Wyoming (WY) - Cheyenne</option>
+                            </select>
+                        </div>
+                        <div class="input-wrapper">
+                            <input type="text" id="finishInput" list="usLocationsList" placeholder="e.g. Los Angeles, CA or 34.0522,-118.2437" value="Los Angeles, CA" required />
+                        </div>
+                    </div>
+
+                    <datalist id="usLocationsList">
+                        <option value="New York, NY">New York, NY</option>
+                        <option value="Los Angeles, CA">Los Angeles, CA</option>
+                        <option value="Chicago, IL">Chicago, IL</option>
+                        <option value="Houston, TX">Houston, TX</option>
+                        <option value="Phoenix, AZ">Phoenix, AZ</option>
+                        <option value="Philadelphia, PA">Philadelphia, PA</option>
+                        <option value="San Antonio, TX">San Antonio, TX</option>
+                        <option value="San Diego, CA">San Diego, CA</option>
+                        <option value="Dallas, TX">Dallas, TX</option>
+                        <option value="San Jose, CA">San Jose, CA</option>
+                        <option value="Austin, TX">Austin, TX</option>
+                        <option value="Jacksonville, FL">Jacksonville, FL</option>
+                        <option value="Fort Worth, TX">Fort Worth, TX</option>
+                        <option value="Columbus, OH">Columbus, OH</option>
+                        <option value="Indianapolis, IN">Indianapolis, IN</option>
+                        <option value="Charlotte, NC">Charlotte, NC</option>
+                        <option value="San Francisco, CA">San Francisco, CA</option>
+                        <option value="Seattle, WA">Seattle, WA</option>
+                        <option value="Denver, CO">Denver, CO</option>
+                        <option value="Washington, DC">Washington, DC</option>
+                        <option value="Boston, MA">Boston, MA</option>
+                        <option value="El Paso, TX">El Paso, TX</option>
+                        <option value="Nashville, TN">Nashville, TN</option>
+                        <option value="Detroit, MI">Detroit, MI</option>
+                        <option value="Oklahoma City, OK">Oklahoma City, OK</option>
+                        <option value="Portland, OR">Portland, OR</option>
+                        <option value="Las Vegas, NV">Las Vegas, NV</option>
+                        <option value="Memphis, TN">Memphis, TN</option>
+                        <option value="Louisville, KY">Louisville, KY</option>
+                        <option value="Baltimore, MD">Baltimore, MD</option>
+                        <option value="Milwaukee, WI">Milwaukee, WI</option>
+                        <option value="Albuquerque, NM">Albuquerque, NM</option>
+                        <option value="Tucson, AZ">Tucson, AZ</option>
+                        <option value="Fresno, CA">Fresno, CA</option>
+                        <option value="Sacramento, CA">Sacramento, CA</option>
+                        <option value="Atlanta, GA">Atlanta, GA</option>
+                        <option value="Miami, FL">Miami, FL</option>
+                    </datalist>
+
+                    <button type="submit" id="btnSubmit" class="btn-submit">
+                        <span>Optimize Route & Fuel Stops</span> ⚡
+                    </button>
+                </form>
+            </div>
+
+            <!-- Recent Realtime Results History Card -->
+            <div class="card" id="recentHistoryCard" style="display: none;">
+                <div class="card-title">
+                    <span>⚡ Recent Runs (<span id="recentCountBadge">0</span>)</span>
+                    <button type="button" class="btn-clear" onclick="clearRecentHistory()">Clear</button>
+                </div>
+                <div class="recent-list" id="recentList"></div>
+            </div>
+
+            <div class="card" id="metricsCard" style="display: none;">
+                <div class="card-title">Trip Economics Summary</div>
+                <div class="metrics-grid">
+                    <div class="metric-box">
+                        <div class="metric-label">Total Distance</div>
+                        <div class="metric-value" id="valDistance">0 mi</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-label">Total Duration</div>
+                        <div class="metric-value" id="valDuration">0 hr</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-label">Total Fuel Cost</div>
+                        <div class="metric-value highlight" id="valCost">$0.00</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-label">Optimal Stops</div>
+                        <div class="metric-value amber" id="valStops">0</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-label">Gallons Consumed</div>
+                        <div class="metric-value" id="valGallons">0 gal</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-label">Avg Price / Gal</div>
+                        <div class="metric-value" id="valAvgPrice">$0.00</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" id="stopsCard" style="display: none;">
+                <div class="card-title">
+                    <span>Selected Fuel Stops</span>
+                    <span id="stopsCountBadge" style="font-size:0.75rem; color:#93c5fd;"></span>
+                </div>
+                <div class="stops-list" id="stopsList"></div>
+            </div>
+
+            <div class="card">
+                <div class="api-card-header">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <span class="api-method-badge">GET</span>
+                        <span style="font-size:0.75rem; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">REST API Endpoint</span>
+                    </div>
+                    <div class="api-actions">
+                        <button type="button" class="api-btn" onclick="copyApiUrl()">📋 Copy URL</button>
+                        <button type="button" class="api-btn" onclick="copyCurlCommand()">💻 cURL</button>
+                        <a id="apiOpenLink" href="/api/route/?start=New+York%2C+NY&finish=Los+Angeles%2C+CA" target="_blank" class="api-btn">↗ Test</a>
+                    </div>
+                </div>
+                <div class="api-url-box" id="apiSnippet">http://127.0.0.1:8000/api/route/?start=New+York%2C+NY&finish=Los+Angeles%2C+CA</div>
+            </div>
+        </aside>
+
+        <main class="map-container">
+            <div id="map"></div>
+
+            <div class="loading-overlay" id="loadingOverlay">
+                <div class="spinner"></div>
+                <div style="font-weight: 700; font-size: 1.1rem; color: #fff;">Calculating Optimal Fuel Route...</div>
+                <div style="font-size: 0.85rem; color: #9ca3af;">Scanning 8,150+ US truck stop prices along highway corridor</div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        const map = L.map('map', {
+            zoomControl: false
+        }).setView([39.8283, -98.5795], 4);
+
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; OpenStreetMap contributors & CARTO',
+            maxZoom: 19
+        }).addTo(map);
+
+        let routeLayer = null;
+        let markersLayer = L.layerGroup().addTo(map);
+
+        function showToast(text) {
+            const toast = document.getElementById('copyToast');
+            if (!toast) return;
+            toast.textContent = text;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 2000);
+        }
+
+        function updateApiDisplay() {
+            const start = (document.getElementById('startInput') ? document.getElementById('startInput').value.trim() : '') || 'New York, NY';
+            const finish = (document.getElementById('finishInput') ? document.getElementById('finishInput').value.trim() : '') || 'Los Angeles, CA';
+            const path = `/api/route/?start=${encodeURIComponent(start)}&finish=${encodeURIComponent(finish)}`;
+            const host = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'http://127.0.0.1:8000';
+            const fullUrl = `${host}${path}`;
+
+            const snippet = document.getElementById('apiSnippet');
+            const openLink = document.getElementById('apiOpenLink');
+            if (snippet) snippet.textContent = fullUrl;
+            if (openLink) openLink.href = path;
+        }
+
+        function copyApiUrl() {
+            const snippet = document.getElementById('apiSnippet');
+            if (!snippet) return;
+            navigator.clipboard.writeText(snippet.textContent).then(() => {
+                showToast('API URL Copied! ✓');
+            });
+        }
+
+        function copyCurlCommand() {
+            const snippet = document.getElementById('apiSnippet');
+            if (!snippet) return;
+            const curl = `curl -X GET "${snippet.textContent}" -H "Accept: application/json"`;
+            navigator.clipboard.writeText(curl).then(() => {
+                showToast('cURL Command Copied! ✓');
+            });
+        }
+
+        function onStateSelect(type, value) {
+            if (!value) return;
+            if (type === 'start') {
+                document.getElementById('startInput').value = value;
+            } else if (type === 'finish') {
+                document.getElementById('finishInput').value = value;
+            }
+            updateApiDisplay();
+        }
+
+        function applyPreset(start, finish) {
+            document.getElementById('startInput').value = start;
+            document.getElementById('finishInput').value = finish;
+            document.getElementById('startStateSelect').value = start;
+            document.getElementById('finishStateSelect').value = finish;
+            updateApiDisplay();
+            calculateRoute();
+        }
+
+        let searchHistory = JSON.parse(localStorage.getItem('fuel_route_history') || '[]');
+
+        function saveAndRenderRecent(resultData) {
+            const item = {
+                start: resultData.start_location.query,
+                finish: resultData.finish_location.query,
+                distance: resultData.total_distance_miles,
+                duration: resultData.total_duration,
+                cost: resultData.total_fuel_cost,
+                stops: resultData.total_stops,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                data: resultData
+            };
+
+            searchHistory = searchHistory.filter(h => !(h.start === item.start && h.finish === item.finish));
+            searchHistory.unshift(item);
+            if (searchHistory.length > 10) {
+                searchHistory = searchHistory.slice(0, 10);
+            }
+            try {
+                localStorage.setItem('fuel_route_history', JSON.stringify(searchHistory));
+            } catch (e) {}
+            renderRecentList();
+        }
+
+        function renderRecentList() {
+            const container = document.getElementById('recentList');
+            const card = document.getElementById('recentHistoryCard');
+            const badge = document.getElementById('recentCountBadge');
+
+            if (!searchHistory || searchHistory.length === 0) {
+                card.style.display = 'none';
+                return;
+            }
+
+            card.style.display = 'block';
+            badge.textContent = `${searchHistory.length}`;
+            container.innerHTML = '';
+
+            searchHistory.forEach((h, idx) => {
+                const el = document.createElement('div');
+                el.className = 'recent-item';
+                el.innerHTML = `
+                    <div>
+                        <div class="recent-route-title">
+                            <span>${h.start}</span>
+                            <span style="color:#60a5fa;">→</span>
+                            <span>${h.finish}</span>
+                        </div>
+                        <div class="recent-meta">${h.distance.toLocaleString()} mi • ${h.stops} stops • ${h.duration}</div>
+                    </div>
+                    <div>
+                        <div class="recent-cost">$${h.cost.toFixed(2)}</div>
+                        <div class="recent-time">${h.timestamp}</div>
+                    </div>
+                `;
+                el.onclick = () => {
+                    document.getElementById('startInput').value = h.start;
+                    document.getElementById('finishInput').value = h.finish;
+                    renderRouteResults(h.data, false);
+                };
+                container.appendChild(el);
+            });
+        }
+
+        function clearRecentHistory() {
+            searchHistory = [];
+            try {
+                localStorage.removeItem('fuel_route_history');
+            } catch (e) {}
+            renderRecentList();
+        }
+
+        async function calculateRoute(e) {
+            if (e) e.preventDefault();
+
+            const start = document.getElementById('startInput').value.trim();
+            const finish = document.getElementById('finishInput').value.trim();
+            const overlay = document.getElementById('loadingOverlay');
+            const submitBtn = document.getElementById('btnSubmit');
+
+            if (!start || !finish) return;
+
+            overlay.style.display = 'flex';
+            submitBtn.disabled = true;
+
+            const apiUrl = `/api/route/?start=${encodeURIComponent(start)}&finish=${encodeURIComponent(finish)}`;
+            document.getElementById('apiSnippet').textContent = `GET ${apiUrl}`;
+
+            try {
+                const response = await fetch(apiUrl);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    alert(data.error || 'Failed to calculate route');
+                    return;
+                }
+
+                renderRouteResults(data, true);
+            } catch (err) {
+                console.error(err);
+                alert('Network or server error while optimizing route.');
+            } finally {
+                overlay.style.display = 'none';
+                submitBtn.disabled = false;
+            }
+        }
+
+        function renderRouteResults(data, addToHistory = true) {
+            if (addToHistory) {
+                saveAndRenderRecent(data);
+            }
+            document.getElementById('metricsCard').style.display = 'block';
+            document.getElementById('stopsCard').style.display = 'block';
+
+            document.getElementById('valDistance').textContent = `${data.total_distance_miles.toLocaleString()} mi`;
+            document.getElementById('valDuration').textContent = data.total_duration;
+            document.getElementById('valCost').textContent = `$${data.total_fuel_cost.toFixed(2)}`;
+            document.getElementById('valStops').textContent = data.total_stops;
+            document.getElementById('valGallons').textContent = `${data.total_gallons_consumed.toFixed(1)} gal`;
+            document.getElementById('valAvgPrice').textContent = `$${data.average_price_per_gallon.toFixed(3)}/gal`;
+
+            if (routeLayer) map.removeLayer(routeLayer);
+            markersLayer.clearLayers();
+
+            if (data.route_geojson) {
+                routeLayer = L.geoJSON(data.route_geojson, {
+                    style: {
+                        color: '#2563eb',
+                        weight: 5,
+                        opacity: 0.85,
+                        lineJoin: 'round'
+                    }
+                }).addTo(map);
+
+                map.fitBounds(routeLayer.getBounds(), { padding: [50, 50] });
+            }
+
+            const startIcon = L.divIcon({
+                html: '<div style="background:#10b981; color:#fff; font-weight:800; border-radius:50%; width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 0 10px rgba(16,185,129,0.7)">A</div>',
+                className: '',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+            L.marker([data.start_location.latitude, data.start_location.longitude], { icon: startIcon })
+                .bindPopup(`<b>Start:</b> ${data.start_location.query}`)
+                .addTo(markersLayer);
+
+            const finishIcon = L.divIcon({
+                html: '<div style="background:#ef4444; color:#fff; font-weight:800; border-radius:50%; width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 0 10px rgba(239,68,68,0.7)">B</div>',
+                className: '',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+            L.marker([data.finish_location.latitude, data.finish_location.longitude], { icon: finishIcon })
+                .bindPopup(`<b>Destination:</b> ${data.finish_location.query}`)
+                .addTo(markersLayer);
+
+            const stopsContainer = document.getElementById('stopsList');
+            stopsContainer.innerHTML = '';
+            document.getElementById('stopsCountBadge').textContent = `${data.fuel_stops.length} Stops`;
+
+            if (data.fuel_stops.length === 0) {
+                stopsContainer.innerHTML = '<div style="color:#9ca3af; font-size:0.85rem; padding:0.5rem 0;">No fuel stops needed (trip is within single 500-mile tank range).</div>';
+            }
+
+            data.fuel_stops.forEach((stop, index) => {
+                const stopMarkerIcon = L.divIcon({
+                    html: `<div style="background:#f59e0b; color:#000; font-weight:800; border-radius:50%; width:28px; height:28px; display:flex; align-items:center; justify-content:center; border:2px solid #fff; box-shadow:0 0 10px rgba(245,158,11,0.8); font-size:12px;">${stop.stop_number}</div>`,
+                    className: '',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+
+                const marker = L.marker([stop.latitude, stop.longitude], { icon: stopMarkerIcon })
+                    .bindPopup(`
+                        <div style="font-size:13px; min-width:180px;">
+                            <strong style="color:#f59e0b;">Stop #${stop.stop_number}: ${stop.truckstop_name}</strong><br/>
+                            <span>${stop.address}, ${stop.city}, ${stop.state}</span><hr style="margin:4px 0; border:none; border-top:1px solid #e5e7eb;"/>
+                            <b>Retail Price:</b> $${stop.retail_price.toFixed(3)}/gal<br/>
+                            <b>Gallons Filled:</b> ${stop.gallons_filled} gal<br/>
+                            <b>Stop Cost:</b> $${stop.stop_cost.toFixed(2)}<br/>
+                            <b>Mile along Route:</b> ${stop.distance_along_route_miles} mi
+                        </div>
+                    `)
+                    .addTo(markersLayer);
+
+                const item = document.createElement('div');
+                item.className = 'stop-item';
+                item.innerHTML = `
+                    <div class="stop-left">
+                        <div class="stop-num">${stop.stop_number}</div>
+                        <div>
+                            <div class="stop-name">${stop.truckstop_name}</div>
+                            <div class="stop-sub">${stop.city}, ${stop.state} • Mile ${stop.distance_along_route_miles}</div>
+                        </div>
+                    </div>
+                    <div class="stop-right">
+                        <div class="stop-price">$${stop.retail_price.toFixed(3)}/g</div>
+                        <div class="stop-cost">$${stop.stop_cost.toFixed(2)} (${stop.gallons_filled}g)</div>
+                    </div>
+                `;
+                item.onclick = () => {
+                    map.setView([stop.latitude, stop.longitude], 9);
+                    marker.openPopup();
+                };
+                stopsContainer.appendChild(item);
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderRecentList();
+            updateApiDisplay();
+
+            const startInput = document.getElementById('startInput');
+            const finishInput = document.getElementById('finishInput');
+            if (startInput) startInput.addEventListener('input', updateApiDisplay);
+            if (finishInput) finishInput.addEventListener('input', updateApiDisplay);
+        });
+    </script>
+    <div id="copyToast" class="copy-toast">Copied to clipboard! ✓</div>
+</body>
+</html>

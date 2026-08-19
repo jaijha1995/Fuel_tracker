@@ -1,0 +1,124 @@
+{
+  "info": {
+    "_postman_id": "fuel-route-optimizer-v1",
+    "name": "Fuel Route Optimizer API",
+    "description": "API collection for calculating optimal driving routes, GeoJSON geometry, and cost-effective fuel stops across the USA using fuel-prices-for-be-assessment.csv dataset.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/health/",
+          "protocol": "http",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["api", "health", ""]
+        },
+        "description": "Checks server health and number of fuel stations loaded in SQLite."
+      }
+    },
+    {
+      "name": "2. Calculate Optimal Route (GET - NYC to LA)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/route/?start=New+York,+NY&finish=Los+Angeles,+CA",
+          "protocol": "http",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["api", "route", ""],
+          "query": [
+            {
+              "key": "start",
+              "value": "New York, NY"
+            },
+            {
+              "key": "finish",
+              "value": "Los Angeles, CA"
+            }
+          ]
+        },
+        "description": "Calculates driving route from NYC to LA, returns GeoJSON polyline, optimal fuel stops, and total cost."
+      }
+    },
+    {
+      "name": "3. Calculate Optimal Route (POST - Chicago to Dallas)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Dallas, TX\",\n  \"max_range\": 500,\n  \"mpg\": 10\n}"
+        },
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/route/",
+          "protocol": "http",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["api", "route", ""]
+        },
+        "description": "POST endpoint with JSON payload for route and fuel stop optimization."
+      }
+    },
+    {
+      "name": "4. Calculate Short Route (<500 mi - 0 Stops)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/route/?start=Philadelphia,+PA&finish=New+York,+NY",
+          "protocol": "http",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["api", "route", ""],
+          "query": [
+            {
+              "key": "start",
+              "value": "Philadelphia, PA"
+            },
+            {
+              "key": "finish",
+              "value": "New York, NY"
+            }
+          ]
+        },
+        "description": "Short route test under 500 miles requiring 0 fuel stops."
+      }
+    },
+    {
+      "name": "5. List / Search Fuel Stations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://127.0.0.1:8000/api/stations/?state=TX&limit=25",
+          "protocol": "http",
+          "host": ["127", "0", "0", "1"],
+          "port": "8000",
+          "path": ["api", "stations", ""],
+          "query": [
+            {
+              "key": "state",
+              "value": "TX"
+            },
+            {
+              "key": "limit",
+              "value": "25"
+            }
+          ]
+        },
+        "description": "Search and filter fuel stations by state or city."
+      }
+    }
+  ]
+}
